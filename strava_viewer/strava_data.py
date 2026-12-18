@@ -97,6 +97,27 @@ class StravaData:
                 # already in database
         return new_activities
 
+    def exclude_uphill(self, track):
+        downhill_distance = 0.0
+        descending = False
+
+
+        for segment in track.segments:
+            prev = None
+            for point in segment.points:
+                if prev and point.elevation is not None and prev.elevation is not None:
+                    if point.elevation < prev.elevation - 1:  # 1m threshold
+                        descending = True
+                    elif point.elevation > prev.elevation + 1:
+                        descending = False
+
+                    if descending:
+                        downhill_distance += point.distance_3d(prev)
+                prev = point
+
+        print(f"Downhill distance: {downhill_distance / 1000:.2f} km")
+        return downhill_distance / 1000
+
 
     def get_new_activitiesGPX(self):
         """Get activities metadata from .gpx files downloaded from strava to /gpx directory"""
@@ -126,6 +147,11 @@ class StravaData:
                             bounds = track.get_time_bounds()
                             uphill, downhill = track.get_uphill_downhill()
                             # add list entry as a
+                            if track.type == "Snowboard" :
+                                distance = self.exclude_uphill(track)
+                                uphill = 0.0
+                            else :
+                                distance=track.length_3d() / 1000 # kilometers
                             new_activities.append(
                                 dict(id=aid,
                                      year=bounds.start_time.year,
@@ -133,7 +159,7 @@ class StravaData:
                                      day=bounds.start_time.day,
                                      type=track.type,
                                      time=track.get_duration() / 3600,  # hours
-                                     distance=track.length_3d() / 1000, # kilometers
+                                     distance=distance,
                                      gain=uphill,
                                      timestamp=int(bounds.end_time.timestamp())
                                      )
